@@ -1,21 +1,25 @@
-# Dự báo nhu cầu bằng LightGBM trên dữ liệu Thanh Lam Mart
+# Dự báo nhu cầu bằng LightGBM trên dữ liệu FreshRetailNet-50K
 
-Tài liệu này mô tả thiết kế hệ thống dự báo nhu cầu hàng tươi của Ops Chest (OC) trên **bộ dữ liệu lịch sử bán hàng thực tế thu thập từ Thanh Lam Mart**, cách kết hợp mô hình **LightGBM** với engine dự báo EWMA và kết quả kiểm chứng hồi cứu A/B. Các con số trong mục "Kết quả" lấy từ `backend/app/sim/data/frn/report.json` và `backtest.json`.
+Tài liệu này mô tả thiết kế hệ thống dự báo nhu cầu hàng tươi của Ops Chest (OC) trên **bộ dữ liệu công khai FreshRetailNet-50K** (FRN), cho cửa hàng chung **Thanh Lam Mart** (mục 2, 4). FRN là nhu cầu hàng tươi thật theo giờ, có cờ hết hàng. Tài liệu cũng mô tả cách kết hợp mô hình **LightGBM** với engine dự báo EWMA và kết quả kiểm chứng hồi cứu A/B. Các con số trong mục "Kết quả" lấy từ `backend/app/sim/data/frn/report.json` và `backtest.json`.
 
 ## 1. Đặt vấn đề và mục tiêu
 
 Ở cửa hàng tiện lợi / siêu thị mini độc lập như **Thanh Lam Mart**, hàng tươi sống và thực phẩm ngắn ngày chiếm tỷ trọng lớn trong rủi ro hủy hàng và mất khách khi trống kệ. Để không chỉ dựa vào kinh nghiệm thủ công hay công thức trung bình trượt đơn giản, Ops Chest xây dựng bộ dự báo học máy kết hợp engine nghiệp vụ nhằm:
 
-1. **học và kiểm chứng** dự báo nhu cầu trực tiếp trên chuỗi bán hàng lịch sử theo ngày và theo giờ của Thanh Lam Mart;
+1. **học và kiểm chứng** dự báo nhu cầu trực tiếp trên chuỗi bán hàng lịch sử theo ngày và theo giờ của FRN;
 2. **đo** tỷ trọng khung giờ bán theo từng nhóm hàng từ dữ liệu giao dịch thực tế để đặt giờ giảm giá cuối ngày;
 3. **kiểm định** khả năng ước lượng độ co giãn giá từ lịch sử khuyến mãi (mục 5.4);
 4. thực hiện **kiểm chứng hồi cứu A/B** trên 50 tập kiểm chứng độc lập để đánh giá tác động thực tế đến lợi nhuận gộp, tỷ lệ hủy và tỷ lệ hết hàng.
 
-## 2. Dữ liệu Thanh Lam Mart
+## 2. Dữ liệu FreshRetailNet-50K
 
-- **Nguồn:** Bộ dữ liệu danh mục sản phẩm, giá bán và chuỗi lịch sử bán hàng tươi thu thập từ cửa hàng **Thanh Lam Mart** (dữ liệu vận hành phục vụ nghiên cứu và dự báo).
+- **Nguồn:**
+  - Bộ công khai **FreshRetailNet-50K** của Dingdong-Inc, giấy phép CC BY 4.0, đăng trên Hugging Face.
+  - Là chuỗi nhu cầu hàng tươi thật tại cửa hàng tiện lợi, có cờ hết hàng theo giờ.
+  - FRN ẩn danh tên và giá sản phẩm. Tên và giá trong Ops Chest lấy từ danh mục (mục 4).
 - **Quy mô:**
-  - 164 mặt hàng tươi chủ lực tại điểm bán chính Thanh Lam Mart, mở rộng chuẩn hóa qua 50.000 chuỗi dữ liệu (898 mã điểm chuẩn hóa, 865 mặt hàng tươi, 7 nhóm quản lý, 32 / 84 / 233 nhóm hàng cấp 1 / 2 / 3) để huấn luyện mô hình tổng quát hóa và chống quá khớp.
+  - 50.000 chuỗi mặt hàng–cửa hàng, gồm 898 cửa hàng, 865 mặt hàng tươi, 7 nhóm quản lý, 32 / 84 / 233 nhóm hàng cấp 1 / 2 / 3. Toàn bộ dùng để huấn luyện mô hình tổng quát hóa và chống quá khớp.
+  - Ops Chest vận hành điểm bán FRN số 18. Đây là cửa hàng có nhiều mặt hàng nhất (164 mặt hàng tươi), được ghép thành cửa hàng chung Thanh Lam Mart (mục 4).
 - **Thời gian:** 28/03–25/06/2024 (90 ngày lịch sử huấn luyện) và 26/06–02/07/2024 (7 ngày đánh giá tiếp theo). Có dữ liệu bán theo ngày và chi tiết theo từng khung giờ.
 - **Đặc điểm đã kiểm tra trên dữ liệu** (`ml/kaggle/explore_frn.py`):
   - Cột trạng thái `hours_stock_status` = 1 biểu thị **giờ hết hàng**; tổng các giờ hết hàng từ 6h đến 22h khớp tuyệt đối với `stock_hour6_22_cnt`.
@@ -23,7 +27,7 @@ Tài liệu này mô tả thiết kế hệ thống dự báo nhu cầu hàng t�
   - `sale_amount` là lượng bán quy đổi chuẩn hóa theo ngày (trung bình khoảng 1,0 đơn vị chuẩn hóa/ngày); tổng 24 giờ khớp với tổng bán trong ngày.
   - `discount` là tỷ lệ giá bán / giá gốc; 51% số dòng có áp dụng giá ưu đãi dưới giá gốc.
   - `holiday_flag` đánh dấu cả cuối tuần và các ngày lễ trong kỳ.
-  - Mỗi tập điểm chuẩn hóa có từ 1 đến 164 mặt hàng (trung vị 50), trong đó điểm chuẩn hóa chính tương ứng 164 mặt hàng tươi của Thanh Lam Mart.
+  - Mỗi tập điểm chuẩn hóa có từ 1 đến 164 mặt hàng (trung vị 50), trong đó điểm bán số 18 (164 mặt hàng) là điểm Ops Chest vận hành, tức Thanh Lam Mart.
 
 ## 3. Thiết kế
 
@@ -75,13 +79,15 @@ Tài liệu này mô tả thiết kế hệ thống dự báo nhu cầu hàng t�
 
 ## 4. Danh mục hàng hóa và cấu hình tại Thanh Lam Mart
 
-Toàn bộ danh mục 3.099 sản phẩm và giá bán đang dùng trên kiosk Retail-AI lẫn phần tên/giá của 164 mặt hàng tươi trong Ops Chest được đồng bộ từ **bộ dữ liệu danh mục sản phẩm thực tế thu thập tại Thanh Lam Mart**.
+Toàn bộ danh mục 3.099 sản phẩm và giá bán đang dùng trên kiosk Retail-AI lẫn phần tên/giá của 164 mặt hàng tươi trong Ops Chest lấy từ **danh mục sản phẩm của WinMart**. Danh mục này và chuỗi nhu cầu FRN được ghép thành một cửa hàng chung tên **Thanh Lam Mart**:
+- 164 mặt hàng FRN của điểm bán 18 được ánh xạ 1:1 sang 164 sản phẩm tươi trong danh mục, qua `data/crosswalk.csv` ở gốc repo.
+- Ánh xạ là tự đặt, không cho biết mặt hàng FRN thật là gì. Nó chỉ quyết định tên và giá hiển thị; dự báo và backtest vẫn đo trên chuỗi FRN thật (xem README gốc).
 
 Trong `backend/app/sim/frn_catalog.py`:
 - Cấu hình nền khởi tạo 164 mặt hàng tươi chia theo 7 nhóm quản lý, 7 nhà cung cấp tương ứng, giá vốn quy đổi chuẩn theo biên lợi nhuận bán lẻ (62–75% giá bán), HSD 1–3 ngày, quy cách 1; 5 mặt hàng bán chạy nhất được gắn cờ hàng kéo khách.
-- Tùy chọn `CATALOG_OVERRIDES_PATH` (`apply_catalog_overrides` trong cùng file) ánh xạ đầy đủ tên sản phẩm, giá bán thực tế của **Thanh Lam Mart**, giá vốn (tính lại theo đúng tỷ lệ giá vốn/giá bán) và thông tin nhà cung cấp (`"Nhà cung cấp Thanh Lam Mart – …"`) trước khi nạp 90 ngày lịch sử giao dịch vào DB. Nhóm hàng, lead time, lịch giao, đơn tối thiểu và thỏa thuận trả hàng giữ nguyên theo cấu hình vận hành. Tính năng này dùng đồng bộ cho hệ thống **Ops Chest + kiosk Retail-AI** (qua `bridge/`).
+- Tùy chọn `CATALOG_OVERRIDES_PATH` (`apply_catalog_overrides` trong cùng file) ánh xạ đầy đủ tên sản phẩm, giá bán trong danh mục, giá vốn (tính lại theo đúng tỷ lệ giá vốn/giá bán) và thông tin nhà cung cấp (`"Nhà cung cấp Thanh Lam Mart – …"`) trước khi nạp 90 ngày lịch sử giao dịch vào DB. Nhóm hàng, lead time, lịch giao, đơn tối thiểu và thỏa thuận trả hàng giữ nguyên theo cấu hình vận hành. Tính năng này dùng đồng bộ cho hệ thống **Ops Chest + kiosk Retail-AI** (qua `bridge/`).
 
-Phần sổ sách vận hành chi tiết theo từng lô hàng (lô, đơn đặt hàng, lịch sử 90 ngày) được tái dựng bằng chính sách vận hành tiêu chuẩn trên chuỗi nhu cầu thực tế của Thanh Lam Mart.
+Phần sổ sách vận hành chi tiết theo từng lô hàng (lô, đơn đặt hàng, lịch sử 90 ngày) được tái dựng bằng chính sách vận hành tiêu chuẩn trên chuỗi nhu cầu thực tế của FRN.
 
 ## 5. Kết quả
 

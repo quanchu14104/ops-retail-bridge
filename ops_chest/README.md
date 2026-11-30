@@ -18,7 +18,11 @@ Agent dạng chatbot (chat là giao diện chính, dashboard chỉ để tham kh
 > trong thư mục `ops_chest/`.
 
 > **Dữ liệu và phạm vi vận hành (Thanh Lam Mart):**
-> - Hệ thống sử dụng **bộ dữ liệu thực tế của Thanh Lam Mart** gồm danh mục sản phẩm, giá bán và chuỗi lịch sử bán hàng tươi 90 ngày (164 mặt hàng tươi chủ lực, từ 28/03 đến 25/06/2024; tập đánh giá 7 ngày tiếp theo đến 02/07/2024). Một số thông số vận hành chưa có sổ lô lịch sử (giá vốn chuẩn hóa, HSD từng lô, lịch giao của 7 nhà cung cấp) được thiết lập theo quy chuẩn nghiệp vụ của cửa hàng và ghi chú rõ trong [docs/nghiep-vu.md](docs/nghiep-vu.md).
+> - Dữ liệu ghép từ hai nguồn thành một cửa hàng chung tên **Thanh Lam Mart**:
+>   - **Chuỗi nhu cầu hàng tươi:** bộ công khai **FreshRetailNet-50K** (FRN, Dingdong, CC BY 4.0). Gồm 50.000 chuỗi × 97 ngày, 898 cửa hàng, có cờ hết hàng theo giờ. Ops Chest vận hành điểm bán FRN số 18 với 164 mặt hàng tươi: 90 ngày lịch sử từ 28/03 đến 25/06/2024, rồi 7 ngày đánh giá đến 02/07/2024.
+>   - **Danh mục, tên và giá bán:** 3.099 sản phẩm của WinMart.
+>   - **Cách ghép:** FRN ẩn danh tên và giá, nên 164 mặt hàng FRN được ánh xạ 1:1 sang 164 sản phẩm tươi trong danh mục qua `data/crosswalk.csv` ở gốc repo. Ánh xạ là tự đặt và không cho biết mặt hàng FRN thật là gì (xem [README gốc](../README.md)).
+> - Một số thông số vận hành chưa có sổ lô lịch sử (giá vốn chuẩn hóa, HSD từng lô, lịch giao của 7 nhà cung cấp) được thiết lập theo quy chuẩn nghiệp vụ của cửa hàng và ghi chú rõ trong [docs/nghiep-vu.md](docs/nghiep-vu.md).
 > - Dự báo cho hàng tươi dùng mô hình **LightGBM** kết hợp engine **EWMA**. Mặt hàng nào dùng LightGBM, mặt hàng nào giữ EWMA được chọn **theo lãi gộp trong kiểm chứng hồi cứu (backtest)**, không chỉ theo sai số dự báo. Ngoài mẫu, dùng dự báo điểm của LightGBM với độ bất định của EWMA lãi hơn engine EWMA **+0,8%** (trung vị) và thắng ở **76%** số tập kiểm chứng. Xem [docs/du-bao-ml.md](docs/du-bao-ml.md), mục 5.6–5.7.
 > - Email đơn đặt hàng gửi qua dịch vụ SMTP nội bộ (Mailpit) với tên miền nội bộ `.local`, không gửi ra Internet.
 

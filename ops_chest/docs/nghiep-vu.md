@@ -2,7 +2,7 @@
 
 ## 1. Phạm vi: cửa hàng tiện lợi độc lập
 
-Store Manager (SM) làm việc trực tiếp với đại lý, có toàn quyền nhập hoặc ngừng nhập mặt hàng — áp dụng cho cửa hàng **Thanh Lam Mart** (nơi nhóm thu thập bộ dữ liệu danh mục sản phẩm và chuỗi bán hàng thực tế cho dự án). Mô hình này khác các chuỗi lớn (7-Eleven, FamilyMart, Circle K, GS25). Ở chuỗi, hợp đồng và danh mục hàng do tổng công ty quyết; cửa hàng chỉ đặt hàng về kho tổng (DC), hoặc đặt nhà cung cấp giao thẳng (DSD).
+Store Manager (SM) làm việc trực tiếp với đại lý, có toàn quyền nhập hoặc ngừng nhập mặt hàng — áp dụng cho cửa hàng **Thanh Lam Mart**. Đây là cửa hàng chung ghép từ hai nguồn: chuỗi nhu cầu hàng tươi lấy từ bộ công khai FreshRetailNet-50K, còn danh mục sản phẩm và giá bán lấy từ WinMart (xem [du-bao-ml.md](du-bao-ml.md), mục 2 và 4). Mô hình này khác các chuỗi lớn (7-Eleven, FamilyMart, Circle K, GS25). Ở chuỗi, hợp đồng và danh mục hàng do tổng công ty quyết; cửa hàng chỉ đặt hàng về kho tổng (DC), hoặc đặt nhà cung cấp giao thẳng (DSD).
 
 ## 2. Các điều chỉnh so với ý tưởng ban đầu
 
