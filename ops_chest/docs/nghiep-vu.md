@@ -2,7 +2,7 @@
 
 ## 1. Phạm vi: cửa hàng tiện lợi độc lập
 
-Store Manager (SM) làm việc trực tiếp với đại lý, có toàn quyền nhập hoặc ngừng nhập mặt hàng — áp dụng cho cửa hàng **Thanh Lam Mart**. Đây là cửa hàng chung ghép từ hai nguồn: chuỗi nhu cầu hàng tươi lấy từ bộ công khai FreshRetailNet-50K, còn danh mục sản phẩm và giá bán lấy từ WinMart (xem [du-bao-ml.md](du-bao-ml.md), mục 2 và 4). Mô hình này khác các chuỗi lớn (7-Eleven, FamilyMart, Circle K, GS25). Ở chuỗi, hợp đồng và danh mục hàng do tổng công ty quyết; cửa hàng chỉ đặt hàng về kho tổng (DC), hoặc đặt nhà cung cấp giao thẳng (DSD).
+Store Manager (SM) làm việc trực tiếp với đại lý, có toàn quyền nhập hoặc ngừng nhập mặt hàng — áp dụng cho cửa hàng **Thanh Lam Mart**. Đây là cửa hàng chung ghép từ hai nguồn: chuỗi bán hàng tươi theo ngày và theo giờ lấy từ bộ công khai FreshRetailNet-50K (Ops Chest tự khôi phục nhu cầu ở những ngày hết hàng), còn danh mục sản phẩm và giá bán lấy từ WinMart (xem [du-bao-ml.md](du-bao-ml.md), mục 2 và 4). Mô hình này khác các chuỗi lớn (7-Eleven, FamilyMart, Circle K, GS25). Ở chuỗi, hợp đồng và danh mục hàng do tổng công ty quyết; cửa hàng chỉ đặt hàng về kho tổng (DC), hoặc đặt nhà cung cấp giao thẳng (DSD).
 
 ## 2. Các điều chỉnh so với ý tưởng ban đầu
 
@@ -176,21 +176,25 @@ Lưu ý: trong kiểm chứng hồi cứu, "nhu cầu hụt" được tính từ
 
 ## 5. Kết quả kiểm chứng hồi cứu A/B (`python -m app.sim.backtest --frn`)
 
-Chi tiết đầy đủ về dữ liệu, phương pháp và từng kịch bản nằm tại [du-bao-ml.md](du-bao-ml.md) (mục 5.6–5.8). Dưới đây là tóm tắt kết quả trên **50 tập kiểm chứng độc lập** của bộ dữ liệu Thanh Lam Mart trong 37 ngày đánh giá (27/05–02/07/2024), sau giai đoạn khởi động 60 ngày:
+Chi tiết đầy đủ về dữ liệu, phương pháp và từng kịch bản nằm tại [du-bao-ml.md](du-bao-ml.md) (mục 5.6–5.8 và 5.10). Dưới đây là tóm tắt kết quả trên **50 cửa hàng FRN được giữ lại**, không dùng để huấn luyện mô hình (gồm điểm bán 18 = Thanh Lam Mart; trong bảng gọi là "tập kiểm chứng"). Thời gian là 37 ngày đánh giá (27/05–02/07/2024), sau giai đoạn khởi động 60 ngày:
 
-- **A ("kinh nghiệm"):** mức tồn mục tiêu = trung bình doanh số 4 tuần × hệ số an toàn; cuối ngày giảm 30% hàng hết hạn hôm nay.
+- **Thực tế (mốc chính):** cách chính 50 cửa hàng FRN đã vận hành, lấy từ số bán ghi nhận thật trong dữ liệu gốc. Dữ liệu gốc chỉ cho tính các chỉ số hết hàng, không ghi giá vốn, hàng hủy hay lãi.
+- **A ("kinh nghiệm", đối chứng trong mô phỏng):** mức tồn mục tiêu = trung bình doanh số 4 tuần × hệ số an toàn; cuối ngày giảm 30% hàng hết hạn hôm nay. A chạy trong cùng trình mô phỏng với Ops Chest, để tách phần lợi thế của mô phỏng (nhà cung cấp luôn giao đủ, đúng hẹn) và làm mốc cho lãi, hủy.
 - **B-EWMA:** Ops Chest dùng engine dự báo EWMA kết hợp newsvendor, trần HSD và sàn mức phục vụ.
 - **B-ML:** Ops Chest dùng LightGBM với bộ chọn theo sai số dự báo và σ đối xứng.
 - **B-gate:** Ops Chest dùng bộ chọn theo lãi ngoài mẫu (kiểm chéo 2 lần): dự báo điểm LightGBM kết hợp σ của EWMA cho nhóm mặt hàng được chọn.
 
 **Trung vị qua 50 tập kiểm chứng:**
 
-| Chính sách | Lãi gộp so với A | So với B-EWMA | Tỷ lệ hủy | Tỷ lệ hết hàng | Hết hàng kéo khách |
-|---|---|---|---|---|---|
-| **A (kinh nghiệm)** | — | — | 5,3% | 14,5% | 8,7% |
-| **B-EWMA** | +4,2% | — | 5,2% | 13,6% | 3,9% |
-| **B-ML** | +3,6% | −0,4% | 5,7% | **13,1%** | **2,7%** |
-| **B-gate (hiện dùng)** | **+4,9%** | **+0,8%** | **4,8%** | 14,1% | 3,4% |
+| Chính sách | Lãi gộp so với đối chứng A | So với B-EWMA | Tỷ lệ hủy | Tỷ lệ hết hàng | Hết hàng kéo khách | Lượt mặt hàng–ngày có hết hàng |
+|---|---|---|---|---|---|---|
+| **Thực tế (mốc chính)** | không ghi nhận | — | không ghi nhận | **19,3%** | **16,0%** | **40,2%** |
+| **A (đối chứng)** | — | — | 5,3% | 14,5% | 8,7% | 30,0% |
+| **B-EWMA** | +4,2% | — | 5,2% | 13,6% | 3,9% | 32,9% |
+| **B-ML** | +3,6% | −0,4% | 5,7% | **13,1%** | **2,7%** | 32,9% |
+| **B-gate (hiện dùng)** | **+4,9%** | **+0,8%** | **4,8%** | 14,1% | 3,4% | 34,8% |
+
+- **So với mốc chính (cửa hàng thật):** `B-gate` hết hàng 14,1% so với 19,3% thực tế (thấp hơn ở 49/50 cửa hàng), và hết hàng kéo khách 3,4% so với 16,0% (thấp hơn ở 50/50 cửa hàng). Một phần khoảng cách là lợi thế của mô phỏng: đối chứng A cũng chỉ hết hàng 14,5%. Phần riêng của Ops Chest rõ nhất ở hàng kéo khách (8,7% của A → 3,4%) và ở lãi, hủy.
 
 - `B-gate` lãi hơn A ở **76%** số tập kiểm chứng và lãi hơn `B-EWMA` ở **76%** số tập (trung vị **+0,8%**, khoảng tứ phân vị +0,0% đến +1,5%). Tại tập điểm bán chính Thanh Lam Mart (164 mặt hàng tươi), `B-gate` lãi hơn `B-EWMA` **+0,5%**.
 - **Độ nhạy trên 20 tập kiểm chứng** (`B-gate` so với A):
@@ -198,10 +202,12 @@ Chi tiết đầy đủ về dữ liệu, phương pháp và từng kịch bản
   - Khách phản ứng yếu hơn (25% / 12,5%): lãi vẫn đạt **+4,7%** / **+4,4%**.
   - Store Manager chỉ duyệt 80% / 60% đề xuất: lãi còn **+4,8%** / **+3,8%**.
   - Tắt sàn mức phục vụ: hết hàng tăng vọt lên **22,1%** (so với 14,9% của A) và lợi ích về lãi biến mất (**−0,5%**).
+- **Cách tính mốc chính:** dữ liệu gốc ghi trực tiếp **40,8%** lượt mặt hàng–ngày có ít nhất một giờ hết hàng (`stock_hours > 0`). Tỷ lệ 19,3% nhu cầu không được đáp ứng dùng nhu cầu đã khôi phục cho giờ trống kệ, nên có phần ước lượng, nhưng mọi chính sách chạy trên đúng chuỗi nhu cầu đó. Phía Ops Chest là kiểm chứng hồi cứu, không phải vận hành thật, và nhà cung cấp luôn giao đủ, đúng hẹn (giới hạn 4 bên dưới).
+- **Chỉnh sàn phục vụ** (du-bao-ml.md mục 5.10): hạ sàn xuống 90/80 chỉ thêm +0,05% lãi gộp (trung vị) so với `B-gate` nhưng tăng hết hàng từ 14,1% lên 16,4%, nên giữ sàn 95/90.
 
 **Giới hạn cần nói rõ khi bảo vệ:**
 1. Chuỗi dữ liệu lịch sử 97 ngày tập trung vào hàng tươi; giá vốn chuẩn hóa, HSD và độ co giãn giá là tham số nghiệp vụ được thiết lập nhất quán chứ chưa có log chiết khấu theo từng lô trong quá khứ.
-2. Baseline A là heuristic hợp lý (đạt tỷ lệ hết hàng 14,5%, thấp hơn mức hết hàng lịch sử thực tế 19,3%), nhưng không đại diện cho hành vi của mọi quản lý cửa hàng.
+2. Mốc chính (cửa hàng FRN thật) chỉ có chỉ số hết hàng. Lãi và hủy chỉ so được với đối chứng A, một heuristic hợp lý nhưng không đại diện cho hành vi của mọi quản lý cửa hàng.
 3. Kịch bản tham chiếu xét trường hợp Store Manager duyệt 100% đề xuất; nếu chỉ duyệt 60%, lợi ích giảm còn +3,8%.
 4. Trong kiểm chứng hồi cứu, nhà cung cấp luôn giao đủ và đúng hạn; một số quy tắc thực thi (giá trị đơn tối thiểu, trả hàng chờ NCC xác nhận) được áp dụng đầy đủ trong ứng dụng vận hành.
 

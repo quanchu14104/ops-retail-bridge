@@ -19,11 +19,12 @@ Agent dạng chatbot (chat là giao diện chính, dashboard chỉ để tham kh
 
 > **Dữ liệu và phạm vi vận hành (Thanh Lam Mart):**
 > - Dữ liệu ghép từ hai nguồn thành một cửa hàng chung tên **Thanh Lam Mart**:
->   - **Chuỗi nhu cầu hàng tươi:** bộ công khai **FreshRetailNet-50K** (FRN, Dingdong, CC BY 4.0). Gồm 50.000 chuỗi × 97 ngày, 898 cửa hàng, có cờ hết hàng theo giờ. Ops Chest vận hành điểm bán FRN số 18 với 164 mặt hàng tươi: 90 ngày lịch sử từ 28/03 đến 25/06/2024, rồi 7 ngày đánh giá đến 02/07/2024.
+>   - **Chuỗi bán hàng tươi:** bộ công khai **FreshRetailNet-50K** (FRN, Dingdong, CC BY 4.0). Gồm 50.000 chuỗi × 97 ngày, 898 cửa hàng ở 18 thành phố, 865 mặt hàng, có trạng thái hết hàng theo giờ. Số bán đã được chuẩn hóa bằng một hệ số không công bố, và ngày hết hàng chỉ cho biết số bán chứ không cho biết nhu cầu thật, nên Ops Chest tự khôi phục nhu cầu và tự quy đổi đơn vị (xem [docs/du-bao-ml.md](docs/du-bao-ml.md), mục 2–3). Ops Chest vận hành điểm bán FRN số 18 với 164 mặt hàng tươi: 90 ngày lịch sử từ 28/03 đến 25/06/2024, rồi 7 ngày đánh giá đến 02/07/2024.
 >   - **Danh mục, tên và giá bán:** 3.099 sản phẩm của WinMart.
 >   - **Cách ghép:** FRN ẩn danh tên và giá, nên 164 mặt hàng FRN được ánh xạ 1:1 sang 164 sản phẩm tươi trong danh mục qua `data/crosswalk.csv` ở gốc repo. Ánh xạ là tự đặt và không cho biết mặt hàng FRN thật là gì (xem [README gốc](../README.md)).
 > - Một số thông số vận hành chưa có sổ lô lịch sử (giá vốn chuẩn hóa, HSD từng lô, lịch giao của 7 nhà cung cấp) được thiết lập theo quy chuẩn nghiệp vụ của cửa hàng và ghi chú rõ trong [docs/nghiep-vu.md](docs/nghiep-vu.md).
 > - Dự báo cho hàng tươi dùng mô hình **LightGBM** kết hợp engine **EWMA**. Mặt hàng nào dùng LightGBM, mặt hàng nào giữ EWMA được chọn **theo lãi gộp trong kiểm chứng hồi cứu (backtest)**, không chỉ theo sai số dự báo. Ngoài mẫu, dùng dự báo điểm của LightGBM với độ bất định của EWMA lãi hơn engine EWMA **+0,8%** (trung vị) và thắng ở **76%** số tập kiểm chứng. Xem [docs/du-bao-ml.md](docs/du-bao-ml.md), mục 5.6–5.7.
+> - Đã so LightGBM với CatBoost, XGBoost và ensemble (chia theo cửa hàng: học 748, chọn trên 100, chấm 50). XGBoost tinh chỉnh tốt hơn, nhưng ở tuần vận hành chỉ giảm WAPE 0,24 điểm và tốt hơn ở 62% cửa hàng, nên vẫn giữ LightGBM. Chỉnh sàn phục vụ cũng gần như không thêm lãi. Xem [docs/du-bao-ml.md](docs/du-bao-ml.md), mục 5.9–5.10.
 > - Email đơn đặt hàng gửi qua dịch vụ SMTP nội bộ (Mailpit) với tên miền nội bộ `.local`, không gửi ra Internet.
 
 ## Chạy nhanh (Docker)
