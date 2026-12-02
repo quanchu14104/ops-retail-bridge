@@ -87,6 +87,22 @@ def test_store_sim_runs_on_frn_demand(frn_file):
         assert all(s + lost == n for s, lost, n in zip(h["sales"], h["lost"], need))
 
 
+def test_frn_actual_baseline_uses_recorded_sales_after_t0(frn_file, monkeypatch):
+    """Moc chinh cua kiem chung hoi cuu: het hang THUC TE cua cua hang, chi tinh cac ngay sau T0."""
+    from app.sim.backtest import frn_actual
+
+    monkeypatch.setattr(frn, "data_file", lambda: frn_file)
+    t0 = 59
+    act = frn_actual(18, t0)
+    st = frn.store(18, frn_file)
+    days = range(t0 + 1, DAYS)
+    assert act["oos_rate"] == pytest.approx(0.1 / 1.1, abs=1e-4)  # demand = sale x 1,1
+    assert act["oos_traffic"] == act["oos_rate"]  # ca 3 mat hang deu la hang keo khach
+    cells = [(s, i) for s in st.series.values() for i in days]
+    assert act["oos_days"] == round(sum(s.sale[i] > 0 for s, i in cells) / len(cells), 6)
+    assert act["stock_hours_days"] == round(sum(i % 9 == 0 for _, i in cells) / len(cells), 6)
+
+
 # ---------------------------------------------------------------- dac trung dung chung (Kaggle va OC)
 def _panel(n=4, T=40, seed=1):
     rng = np.random.default_rng(seed)

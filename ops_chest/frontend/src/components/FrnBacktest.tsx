@@ -9,6 +9,9 @@ type StoreRow = {
   // Tu lan chay co bo chon theo lai (co the thieu o file cu)
   fold?: number; gain_gate?: number; gate_vs_ewma?: number; waste_b_gate?: number; oos_b_gate?: number;
   ml_split_vs_ewma?: number; ml_mid_ewma_sigma_vs_ewma?: number;
+  // Moc chinh: van hanh thuc te cua cua hang FRN (co the thieu o file cu)
+  oos_actual?: number; oos_traffic_actual?: number; oos_days_actual?: number; stock_hours_days_actual?: number;
+  oos_days_a?: number; oos_days_b_gate?: number;
 };
 type Gate = { variant: "sym" | "split" | "ewma_sigma"; size_cut: number | null; use_ml: string[]; stores?: number[] };
 type Scenario = {
@@ -23,6 +26,7 @@ export type FrnBt = {
   per_store: StoreRow[];
   scenarios: Scenario[];
   selection?: string;
+  baseline?: "actual"; baseline_note?: string;
   gates?: Record<string, Gate>;
   gate_app?: Gate;
 };
@@ -54,25 +58,51 @@ export default function FrnBacktest({ d }: { d: FrnBt }) {
   const nStores = stat("gain_ml")?.n ?? d.stores;
   // Tom tat khong co oos_traffic_b_ewma: lay trung vi tu bang theo diem
   const trafficEwma = median(d.per_store.map((r) => r.oos_traffic_b_ewma));
-  type Pol = { key: string; label: string; note?: string; gain?: Stat; vsEwma?: Stat; waste?: Stat; oos?: Stat; traffic: number | null | undefined };
+  type Pol = {
+    key: string; label: string; note?: string; gain?: Stat; vsEwma?: Stat; waste?: Stat; oos?: Stat;
+    traffic: number | null | undefined; days?: number | null;
+  };
   const pol = (key: string, label: string, note?: string): Pol => ({
     key, label, note, gain: stat(`gain_${key}`), vsEwma: stat(`${key}_vs_ewma`), waste: stat(`waste_b_${key}`),
-    oos: stat(`oos_b_${key}`), traffic: stat(`oos_traffic_b_${key}`)?.median,
+    oos: stat(`oos_b_${key}`), traffic: stat(`oos_traffic_b_${key}`)?.median, days: stat(`oos_days_b_${key}`)?.median,
   });
   const hasGate = stat("gain_gate") != null;
+  // Moc chinh = van hanh thuc te cua cua hang FRN; A chi con la doi chung trong mo phong (va moc cho lai/huy)
+  const hasActual = stat("oos_actual") != null;
   const policies: Pol[] = [
-    { key: "a", label: "A · Kinh nghiệm + giờ vàng", waste: stat("waste_a"), oos: stat("oos_a"), traffic: stat("oos_traffic_a")?.median },
+    ...(hasActual ? [{
+      key: "actual", label: "Thực tế · cửa hàng FRN đã vận hành",
+      note: "Mốc chính. Số liệu bán hàng ghi nhận thật, cùng mặt hàng và cùng ngày; không ghi giá vốn, hàng hủy, lãi",
+      oos: stat("oos_actual"), traffic: stat("oos_traffic_actual")?.median, days: stat("oos_days_actual")?.median,
+    }] : []),
+    {
+      key: "a", label: hasActual ? "A · Đối chứng mô phỏng: kinh nghiệm + giờ vàng" : "A · Kinh nghiệm + giờ vàng",
+      note: hasActual ? "Quy tắc đặt hàng đơn giản chạy trong cùng trình mô phỏng: cho thấy phần nào là lợi thế của mô phỏng (NCC giao đủ, đúng hẹn)" : undefined,
+      waste: stat("waste_a"), oos: stat("oos_a"), traffic: stat("oos_traffic_a")?.median, days: stat("oos_days_a")?.median,
+    },
     { ...pol("ewma", "B-EWMA · Ops Chest, engine EWMA"), traffic: stat("oos_traffic_b_ewma")?.median ?? trafficEwma },
     pol("ml", "B-ML · LightGBM, bộ chọn cũ", hasGate ? "Nhóm chọn theo sai số dự báo (meta.json), σ đối xứng" : undefined),
     pol("ml_split", "B-ML phân phối lệch", "LightGBM ở mọi mặt hàng đủ lịch sử, đặt hàng theo q10/q50/q90"),
     pol("ml_mid_ewma_sigma", "B-ML dự báo LightGBM + σ EWMA", "LightGBM ở mọi mặt hàng đủ lịch sử; tồn an toàn theo độ lệch chuẩn của EWMA"),
     pol("gate", "B-gate · Bộ chọn theo lãi", "Chọn ngoài mẫu, kiểm chéo 2 lần theo điểm bán"),
-  ].filter((p) => p.key === "a" || p.gain != null);
+  ].filter((p) => p.key === "a" || p.key === "actual" || p.gain != null);
+  const hasDays = policies.some((p) => p.days != null);
   const main = hasGate ? "gate" : "ml";
   const mainLabel = hasGate ? "B-gate" : "B-ML";
   const gml = stat(`gain_${main}`)?.median, mve = stat(`${main}_vs_ewma`), oa = stat("oos_a")?.median, om = stat(`oos_b_${main}`)?.median;
   const share = (k: string) => s[k] as number | null | undefined;
-  const cards: [string, number | null | undefined][] = hasGate ? [
+  const med = (k: string) => stat(k)?.median;
+  // So voi moc chinh (thuc te): truoc -> sau
+  const vsActual: [string, number | null | undefined, number | null | undefined][] = hasActual ? [
+    ["Hết hàng", med("oos_actual"), om],
+    ["Hết hàng kéo khách", med("oos_traffic_actual"), med(`oos_traffic_b_${main}`)],
+    ["Lượt mặt hàng–ngày có hết hàng", med("oos_days_actual"), med(`oos_days_b_${main}`)],
+  ] : [];
+  const cards: [string, number | null | undefined][] = hasActual ? [
+    [`Điểm bán ${mainLabel} hết hàng ít hơn thực tế`, share(`share_oos_${main}_below_actual`)],
+    [`Điểm bán ${mainLabel} hết hàng kéo khách ít hơn thực tế`, share(`share_oos_traffic_${main}_below_actual`)],
+    [`Điểm bán ${mainLabel} lãi hơn đối chứng A`, share(`share_${main}_better_than_a`)],
+  ] : hasGate ? [
     ["Điểm bán B-gate lãi hơn A", share("share_gate_better_than_a")],
     ["Điểm bán B-gate lãi hơn B-EWMA", share("share_gate_better_than_ewma")],
     ["Điểm bán B-ML (bộ chọn cũ) lãi hơn B-EWMA", s.share_ml_better_than_ewma],
@@ -92,6 +122,22 @@ export default function FrnBacktest({ d }: { d: FrnBt }) {
         Mỗi tập chạy mọi chính sách trên cùng chuỗi nhu cầu; số liệu dưới đây là trung vị.
       </p>
 
+      {hasActual && (
+        <>
+          <h3 style={{ marginTop: 12 }}>So với mốc chính: cửa hàng FRN đã vận hành thật</h3>
+          <div className="grid kpis" style={{ margin: "8px 0" }}>
+            {vsActual.map(([l, before, after]) => (
+              <div className="card kpi" key={l}>
+                <div className="label">{l}</div>
+                <div className="value" style={{ fontSize: 20 }}>{pct(before)} → {pct(after)}</div>
+                <div className="small muted">thực tế → {mainLabel}</div>
+              </div>
+            ))}
+          </div>
+          {d.baseline_note && <p className="small secondary">{d.baseline_note}</p>}
+        </>
+      )}
+
       <div className="grid kpis" style={{ margin: "12px 0" }}>
         {cards.map(([l, v]) => (
           <div className="card kpi" key={l}>
@@ -105,21 +151,27 @@ export default function FrnBacktest({ d }: { d: FrnBt }) {
       <div className="table-wrap">
         <table>
           <thead><tr>
-            <th style={{ minWidth: 240 }}>Chính sách</th><th className="num">Lãi gộp so với A (trung vị)</th><th className="num">Khoảng q25 – q75</th>
+            <th style={{ minWidth: 240 }}>Chính sách</th>
+            <th className="num">{hasActual ? "Lãi gộp so với đối chứng A" : "Lãi gộp so với A"} (trung vị)</th><th className="num">Khoảng q25 – q75</th>
             <th className="num">So với B-EWMA (trung vị)</th>
             <th className="num">Tỷ lệ hủy</th><th className="num">Tỷ lệ hết hàng</th><th className="num">Hết hàng kéo khách</th>
+            {hasDays && <th className="num">Lượt mặt hàng–ngày có hết hàng</th>}
           </tr></thead>
-          <tbody>{policies.map((p) => (
-            <tr key={p.key}>
-              <td>{p.key === main ? <b>{p.label}</b> : p.label}{p.note && <div className="small muted">{p.note}</div>}</td>
-              <td className="num">{p.key === "a" ? <span className="muted">mốc so sánh</span> : <Gain v={p.gain?.median} />}</td>
-              <td className="num">{p.gain ? `${signed(p.gain.q25)} đến ${signed(p.gain.q75)}` : "—"}</td>
-              <td className="num">{p.key === "ewma" ? <span className="muted">mốc</span> : p.vsEwma ? <Gain v={p.vsEwma.median} /> : "—"}</td>
-              <td className="num">{pct(p.waste?.median)}</td>
-              <td className="num">{pct(p.oos?.median)}</td>
-              <td className="num">{pct(p.traffic)}</td>
-            </tr>
-          ))}</tbody>
+          <tbody>{policies.map((p) => {
+            const none = <span className="muted">không ghi nhận</span>;
+            return (
+              <tr key={p.key}>
+                <td>{p.key === main || p.key === "actual" ? <b>{p.label}</b> : p.label}{p.note && <div className="small muted">{p.note}</div>}</td>
+                <td className="num">{p.key === "actual" ? none : p.key === "a" ? <span className="muted">mốc lãi, hủy</span> : <Gain v={p.gain?.median} />}</td>
+                <td className="num">{p.gain ? `${signed(p.gain.q25)} đến ${signed(p.gain.q75)}` : "—"}</td>
+                <td className="num">{p.key === "ewma" ? <span className="muted">mốc</span> : p.vsEwma ? <Gain v={p.vsEwma.median} /> : "—"}</td>
+                <td className="num">{p.key === "actual" ? none : pct(p.waste?.median)}</td>
+                <td className="num">{pct(p.oos?.median)}</td>
+                <td className="num">{pct(p.traffic)}</td>
+                {hasDays && <td className="num">{pct(p.days)}</td>}
+              </tr>
+            );
+          })}</tbody>
         </table>
         {mve && (
           <p className="small secondary" style={{ marginTop: 6 }}>
@@ -183,6 +235,7 @@ export default function FrnBacktest({ d }: { d: FrnBt }) {
                 <th className="num">B-EWMA so với A</th><th className="num">B-ML so với A</th><th className="num">ML so với EWMA</th>
                 {hasGate && <><th className="num">Nửa</th><th className="num">B-gate so với EWMA</th></>}
                 <th className="num">Hủy A / EWMA / ML</th><th className="num">Hết hàng A / EWMA / ML</th>
+                {hasActual && hasGate && <th className="num">Hết hàng thực tế / B-gate</th>}
               </tr></thead>
               <tbody>{stores.map((r) => (
                 <tr key={r.store_id}>
@@ -195,6 +248,7 @@ export default function FrnBacktest({ d }: { d: FrnBt }) {
                   {hasGate && <><td className="num">{r.fold ?? "—"}</td><td className="num"><Gain v={r.gate_vs_ewma} /></td></>}
                   <td className="num">{pct(r.waste_a)} / {pct(r.waste_b_ewma)} / {pct(r.waste_b_ml)}</td>
                   <td className="num">{pct(r.oos_a)} / {pct(r.oos_b_ewma)} / {pct(r.oos_b_ml)}</td>
+                  {hasActual && hasGate && <td className="num">{pct(r.oos_actual)} / {pct(r.oos_b_gate)}</td>}
                 </tr>
               ))}</tbody>
             </table>

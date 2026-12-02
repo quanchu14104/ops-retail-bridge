@@ -77,8 +77,11 @@ def _role_breakdown(sim: StoreSim, days: int, class_a: set[str]) -> dict:
         for k in range(1, days + 1):
             total += 1
             empty += all(sim.hist[s]["lost"][-k] > 0 for s in skus)
+    cells = [sim.hist[p.sku]["lost"][-k] for p in sim.products for k in range(1, days + 1)]
     return {"oos_traffic": rate(traffic), "oos_class_a": rate(sorted(class_a)),
-            "group_oos_fresh": round(empty / total, 4) if total else 0.0}
+            "group_oos_fresh": round(empty / total, 4) if total else 0.0,
+            # Ty le luot mat hang-ngay co khach khong mua duoc (lost > 0): so cung dinh nghia voi thuc te FRN
+            "oos_days": round(sum(1 for x in cells if x > 0) / len(cells), 4) if cells else 0.0}
 
 
 def compare(base: StoreSim, start: date, days: int, world: WorldParams = REFERENCE_WORLD,
@@ -314,7 +317,35 @@ def _gate_for_policy(gate: dict) -> dict:
 
 
 def _kpis(k: dict) -> dict:
-    return {x: k[x] for x in ("gross_profit", "waste_rate", "oos_rate", "oos_traffic")}
+    return {x: k[x] for x in ("gross_profit", "waste_rate", "oos_rate", "oos_traffic", "oos_days")}
+
+
+# ------------------------------------------------------------- MOC CHINH: van hanh thuc te cua cac cua hang FRN
+ACTUAL_NOTE = ("Mốc chính: cách các cửa hàng FRN đã thực sự vận hành, trên cùng mặt hàng và cùng những ngày "
+               "kiểm chứng. Hết hàng = (Σ nhu cầu − Σ bán thật) ÷ Σ nhu cầu, cùng chuỗi nhu cầu đã khôi phục mà mọi chính sách "
+               "chạy trên đó. Lượt mặt hàng–ngày có hết hàng: ngày bán thật thấp hơn nhu cầu (stock_hours > 0 là số "
+               "ghi trực tiếp). Dữ liệu gốc không ghi giá vốn, hàng hủy, lãi: các chỉ số đó chỉ so được với A.")
+
+
+def frn_actual(sid: int, t0: int) -> dict:
+    """Chi so het hang THUC TE cua diem `sid` trong cac ngay sau T0 (cung ky so sanh voi cac chinh sach).
+    Cung danh muc va cung nhom hang keo khach voi trinh mo phong (build_frn_catalog). Ty le khong doi theo K."""
+    from app.sim import frn
+    from app.sim.frn_catalog import build_frn_catalog
+
+    st = frn.store(sid)
+    _, products = build_frn_catalog(st, frn.k_scale())
+    days = range(t0 + 1, len(st.dates))
+
+    def rate(ps) -> float:
+        dem = sum(st.series[p.frn_id].demand[i] for p in ps for i in days)
+        sale = sum(st.series[p.frn_id].sale[i] for p in ps for i in days)
+        return round((dem - sale) / dem, 6) if dem else 0.0
+    cells = [(st.series[p.frn_id], i) for p in products for i in days]
+    n = len(cells) or 1
+    return {"oos_rate": rate(products), "oos_traffic": rate([p for p in products if p.is_traffic_driver]),
+            "oos_days": round(sum(1 for s, i in cells if s.demand[i] - s.sale[i] > 1e-9) / n, 6),
+            "stock_hours_days": round(sum(1 for s, i in cells if s.stock_hours[i] > 0) / n, 6)}
 
 
 def _frn_learn_store(sid: int, t0: int) -> dict:
@@ -409,7 +440,10 @@ def _app_gate_file(gate: dict, t0_date: str | None, n_stores: int, size_of_demo:
 
 def run_frn(store_ids: list[int] | None = None, scenarios: list[str] | None = None, scenario_stores: int = 20,
             log=print, workers: int = 1, fold_seed: int = 0) -> dict:
-    """So A (kinh nghiem + gio vang) voi cac bien the B tren tung tap giu lai cua du lieu Thanh Lam Mart:
+    """Moc chinh: van hanh THUC TE cua tung diem FRN (frn_actual: het hang, het hang keo khach, luot mat hang-ngay
+    het hang). A (kinh nghiem + gio vang) la doi chung trong mo phong: tach phan loi the cua trinh mo phong (NCC giao
+    du, dung hen) khoi phan cong cua Ops Chest, va la moc duy nhat cho lai/huy vi du lieu goc khong ghi cac so do.
+    Cac bien the B tren tung tap giu lai cua du lieu Thanh Lam Mart:
       - b_ewma: OC voi engine EWMA; b_ml: bo chon cu (nhom trong meta.json, chon theo sai so du bao);
       - b_ml_all / b_ml_split: LightGBM o moi mat hang du lich su, sigma doi xung / phan phoi lech q10-q50-q90;
       - b_ml_mid_ewma_sigma: du bao diem LightGBM + do lech chuan EWMA (bien the "ewma_sigma");
@@ -456,6 +490,10 @@ def run_frn(store_ids: list[int] | None = None, scenarios: list[str] | None = No
             row[f"waste_{key}"] = k[key]["waste_rate"]
             row[f"oos_{key}"] = k[key]["oos_rate"]
             row[f"oos_traffic_{key}"] = k[key]["oos_traffic"]
+            row[f"oos_days_{key}"] = k[key]["oos_days"]
+        act = frn_actual(r["store_id"], t0)
+        row.update({"oos_actual": act["oos_rate"], "oos_traffic_actual": act["oos_traffic"],
+                    "oos_days_actual": act["oos_days"], "stock_hours_days_actual": act["stock_hours_days"]})
         per_store.append(row)
         for key, x in t["scenarios"].items():
             scen_rows[key].append(x)
@@ -470,7 +508,15 @@ def run_frn(store_ids: list[int] | None = None, scenarios: list[str] | None = No
     for v in B_VARIANTS:
         s = _short(v)
         names += [f"gain_{s}", f"waste_{v}", f"oos_{v}", f"oos_traffic_{v}"] + ([f"{s}_vs_ewma"] if v != "b_ewma" else [])
-    summary = {n: _summary(col(n)) for n in ("waste_a", "oos_a", "oos_traffic_a", *names)}
+    names += [f"oos_days_{key}" for key in ("a", *B_VARIANTS)]
+    actual = ("oos_actual", "oos_traffic_actual", "oos_days_actual", "stock_hours_days_actual")
+    summary = {n: _summary(col(n)) for n in ("waste_a", "oos_a", "oos_traffic_a", *names, *actual)}
+    for key in ("a", *B_VARIANTS):
+        # So voi moc chinh (thuc te): ty le diem ban chinh sach het hang IT HON cua hang that
+        s = "a" if key == "a" else _short(key)
+        summary[f"share_oos_{s}_below_actual"] = share(lambda r, key=key: r[f"oos_{key}"] < r["oos_actual"])
+        summary[f"share_oos_traffic_{s}_below_actual"] = share(
+            lambda r, key=key: r[f"oos_traffic_{key}"] < r["oos_traffic_actual"])
     for v in B_VARIANTS:
         s = _short(v)
         summary[f"share_{s}_better_than_a"] = share(lambda r, s=s: r[f"gain_{s}"] > 0)
@@ -492,6 +538,7 @@ def run_frn(store_ids: list[int] | None = None, scenarios: list[str] | None = No
                               **{f: _summary([r[f] for r in rows]).get("median") for f in
                                  ("gain", "waste_a", "waste_b", "oos_a", "oos_b")}})
     return {"source": "Thanh Lam Mart", "t0_date": meta.get("t0_date"), "stores": len(per_store),
+            "baseline": "actual", "baseline_note": ACTUAL_NOTE,
             "selection": "Bộ chọn theo lãi, chọn ngoài mẫu: kiểm chéo 2 lần theo điểm bán (b_gate)",
             "summary": summary, "per_store": per_store, "scenarios": scenarios_out,
             "gates": {f"fold{f}": {k: v for k, v in g.items() if k != "candidates"} for f, g in gates.items()},
