@@ -49,6 +49,8 @@ class Config:
     overrides_path: Path
     crosswalk_path: Path
     timezone: str
+    payment_journal_path: Path
+    ops_database_path: Path
 
     @classmethod
     def load(cls, env: dict[str, str] | None = None, env_file: Path | None = None) -> Config:
@@ -75,4 +77,6 @@ class Config:
             overrides_path=_path(get("OVERRIDES_PATH", "out/ops_catalog_overrides.json")),
             crosswalk_path=_path(get("CROSSWALK_PATH", "data/crosswalk.csv")),
             timezone=get("TIMEZONE", "Asia/Ho_Chi_Minh"),
+            payment_journal_path=_path(get("PAYMENT_JOURNAL_PATH", "out/retail_payments.sqlite")),
+            ops_database_path=_path(get("OPS_DATABASE_PATH", "ops_chest/backend/ops_chest.db")),
         )

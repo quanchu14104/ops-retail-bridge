@@ -1,6 +1,6 @@
-# Bridge Ops Chest → Retail-AI (giai đoạn 1)
+# Bridge Ops Chest ↔ Retail-AI
 
-**Toàn bộ dự án nằm trong repo này.** Cầu nối **một chiều** giữa hai sub-project, mỗi cái một thư mục con:
+Repo gồm hai ứng dụng dùng chung bảng ánh xạ sản phẩm tươi:
 
 - **Ops Chest** (`ops_chest/`): agent quản lý kho theo lô và HSD. Dữ liệu thật FreshRetailNet-50K, điểm bán 18,
   164 mặt hàng tươi.
@@ -8,7 +8,19 @@
 
 Mỗi bên vẫn chỉ làm việc của mình. Bridge không import code của bên nào: nó đọc REST của Ops Chest và ghi
 (a) file `out/ops_feed.json` theo [hợp đồng v1](contract/ops_feed.v1.md), (b) các bảng feed có sẵn trong
-Postgres của Retail-AI cho hàng mới về. Thiết kế đầy đủ: [docs/plan-giai-doan-1.md](docs/plan-giai-doan-1.md).
+Postgres của Retail-AI cho hàng mới về. Thiết kế chiều này nằm trong [kế hoạch giai đoạn 1](docs/plan-giai-doan-1.md).
+
+Chiều Retail-AI → Ops Chest ghi lịch sử hàng tươi đã thanh toán PayOS. Khi tạo QR, Retail-AI lưu mã đơn,
+giỏ và giá lúc đặt vào nhật ký SQLite. Webhook hoặc truy vấn trạng thái PayOS xác nhận đã trả đủ tiền.
+Mỗi lần đồng bộ, bridge lấy các giao dịch mới của kiosk đã cấu hình, lọc từng dòng theo `data/crosswalk.csv`
+và ghi vào bảng `retail_sales` trong SQLite của Ops Chest. Bản demo dùng chung ổ đĩa. Hai tiến trình cần
+trỏ `PAYMENT_JOURNAL_PATH` đến cùng file (mặc định demo là `out/retail_payments.sqlite` của bridge).
+`OPS_DATABASE_PATH` của bridge trỏ đến DB Ops Chest, mặc định `ops_chest/backend/ops_chest.db`.
+
+Trang **Phân tích → Hàng tươi đã bán qua kiosk** và API có đăng nhập `GET /api/reports/retail-sales`
+(tham số `sku`, `offset`, `limit`) dùng ngày thanh toán thực. Số liệu mô phỏng, dự báo và tồn lô
+vẫn do Ops Chest quản lý. Phiếu chờ thu tiền tại quầy và giao dịch sandbox không tạo dòng lịch sử.
+Với DB demo hiện có, chạy `.\scripts\setup.ps1` để nâng schema, rồi chạy lại `.\scripts\start-demo.ps1`.
 
 ```
 Thanh Lam Mart catalog (Retail-AI, chỉ đọc) ─┐
@@ -240,10 +252,10 @@ tại chỗ. Giờ `uv run pytest -q` trong `Retail-AI-` xanh mà không cần �
 | `bridge crosswalk build [--reset-manual]` | Sinh `data/crosswalk.csv` (giữ dòng sửa tay) rồi chạy check |
 | `bridge crosswalk check [--ops]` | Đủ 164 dòng, duy nhất hai phía, `product_id` có trong file catalog Thanh Lam Mart (`thanh_lam_products.json`) và không bị quarantine, in SHA-256 file catalog; `--ops` đối chiếu với Ops Chest |
 | `bridge overrides` | Sinh `out/ops_catalog_overrides.json` cho seam lúc seed của Ops Chest |
-| `bridge sync --once` / `--every N` | Xuất feed (ghi atomic) và hàng mới về; `--no-receipts` chỉ xuất feed |
+| `bridge sync --once` / `--every N` | Nhập lịch sử bán hàng tươi, xuất feed và hàng mới về. `--no-receipts` chỉ xuất feed |
 
 Exit code của `sync`: `0` thành công; `2` Ops Chest không phản hồi hoặc từ chối (feed cũ giữ nguyên);
-`3` ghi Postgres của Retail-AI thất bại (feed đã ghi). `crosswalk check` thất bại trả `4`.
+`3` ghi Postgres của Retail-AI thất bại (feed đã ghi). `5` nhập lịch sử bán hàng thất bại trong khi chiều đi thành công. `crosswalk check` thất bại trả `4`.
 
 ## Kiểm thử
 
@@ -280,4 +292,4 @@ bị loại). Test crosswalk trên dữ liệu thật đọc `Retail-AI-/data/th
 
 ## Ngoài phạm vi giai đoạn 1
 
-Feed PROMOTIONS có cấu trúc (cố ý không tạo: tra campaign sẽ trả SUCCESS rỗng và che khuyến mãi theo sản phẩm); overlay cho chế độ catalog Postgres; luồng ngược kiosk → Ops Chest; HSD theo loại hàng thật; dùng chung DB vật lý.
+Các phần còn ngoài phạm vi gồm feed PROMOTIONS có cấu trúc, overlay cho chế độ catalog Postgres, HSD theo loại hàng thật và dùng chung DB vật lý.

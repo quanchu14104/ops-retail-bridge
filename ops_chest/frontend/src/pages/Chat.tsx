@@ -39,6 +39,7 @@ const TOOL_LABEL: Record<string, string> = {
   get_expiring_lots: "Quét hàng cận date",
   get_stock_flow: "Lấy số liệu nhập/xuất",
   get_sales_summary: "Lấy doanh số",
+  get_kiosk_sales: "Tra giao dịch hàng tươi qua kiosk",
   get_cost_report: "Lập báo cáo chi phí",
   get_abc_xyz: "Phân nhóm hàng theo mức bán",
   get_delist_candidates: "Tìm ứng viên ngừng nhập",

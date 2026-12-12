@@ -61,6 +61,8 @@ def _free_port() -> int:
 
 @pytest.fixture()
 def env(monkeypatch, tmp_path):
+    monkeypatch.setenv("PAYMENT_JOURNAL_PATH", str(tmp_path / "journal.sqlite"))
+    monkeypatch.setenv("PAYMENT_JOURNAL_PATH", str(tmp_path / "journal.sqlite"))
     monkeypatch.setenv("OPS_FEED_PATH", str(tmp_path / "ops_feed.json"))
     monkeypatch.setenv("CROSSWALK_PATH", str(ROOT / "data" / "crosswalk.csv"))
     monkeypatch.setenv("OPS_CHEST_USER", "nhanvien")

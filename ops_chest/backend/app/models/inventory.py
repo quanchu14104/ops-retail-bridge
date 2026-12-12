@@ -91,6 +91,17 @@ class InventorySnapshot(Base):
     units: Mapped[int] = mapped_column(Integer)
 
 
+class RetailSale(Base):
+    __tablename__ = "retail_sales"
+
+    order_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    product_id: Mapped[int] = mapped_column(ForeignKey("products.id"), primary_key=True)
+    order_code: Mapped[str] = mapped_column(String(50))
+    quantity: Mapped[int] = mapped_column(Integer)
+    unit_price_vnd: Mapped[int] = mapped_column(Integer)
+    paid_at: Mapped[str] = mapped_column(String(40), index=True)  # ISO 8601 UTC
+
+
 class DailySales(Base):
     __tablename__ = "daily_sales"
     __table_args__ = (Index("ix_sales_date", "date"),)

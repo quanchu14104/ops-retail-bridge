@@ -80,6 +80,7 @@ from backend.products.category_taxonomy import (
     split_category_hierarchy,
 )
 from backend.products.repository import ProductRepository, get_product_repository
+from backend.services import payment_journal
 from backend.services.assisted_orders import (
     AssistedOrderIdempotencyConflictError,
     AssistedOrderItem,
@@ -6031,6 +6032,7 @@ async def create_assisted_order(
             can_url = f"{can_url}{sep_c}payosOrderCode={payos_code}"
             # 9-char ASCII memo works across all VN banks (including non-linked).
             short_memo = order.order_code.replace("-", "")[:9]
+            payment_journal.save_checkout(runtime_settings.payment_journal_path, payos_code, order)
             try:
                 link = await payos.create_payment_link(
                     order_code=payos_code,
@@ -6199,7 +6201,10 @@ async def sync_payos_payment(
             raise HTTPException(status_code=502, detail=str(exc)) from exc
 
         remote_status = remote.status.upper()
-        if remote_status == "PAID" or (remote.amount_paid > 0 and remote.amount_remaining <= 0):
+        paid_in_full = remote.amount_paid >= remote.amount > 0
+        if paid_in_full and (remote_status == "PAID" or remote.amount_remaining <= 0):
+            payment_journal.confirm_payment(runtime_settings.payment_journal_path, payos_order_code,
+                                            remote.amount_paid, remote.transaction_datetime)
             updated = assisted_order_store.mark_payos_status(
                 payos_order_code,
                 payment_status="PAID",
@@ -6284,9 +6289,13 @@ async def payos_payment_webhook(
         return {"success": True, "ignored": True}
 
     amount = int(data.get("amount") or 0)
+    if str(data.get("code", "00")) != "00" or amount <= 0:
+        return {"success": True, "ignored": True}
+    payment_journal.confirm_payment(runtime_settings.payment_journal_path, payos_code,
+                                    amount, data.get("transactionDateTime"))
     tx_ref = str(data.get("reference") or "") or None
     order = assisted_order_store.get_by_payos_order_code(payos_code)
-    if order is not None:
+    if order is not None and amount >= order.total_vnd:
         updated = assisted_order_store.mark_payos_status(
             payos_code,
             payment_status="PAID",

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import sqlite3
 import sys
 import time
 from datetime import date
@@ -11,6 +12,7 @@ from bridge.config import Config
 from bridge.feed import build_feed, write_atomic
 from bridge.ops_client import OpsChestError, OpsClient
 from bridge.receipts import build_receipts, received_pos_in_window, write_receipts
+from bridge.sales import import_sales
 from bridge.timeshift import TimeShift
 
 EXIT_OPS_UNAVAILABLE = 2
@@ -70,6 +72,15 @@ def cmd_overrides(cfg: Config, args) -> int:
 
 def sync_once(cfg: Config, receipts: bool = True) -> int:
     rows = crosswalk.read_csv(cfg.crosswalk_path)
+    reverse_error = 0
+    if receipts:
+        try:
+            count = import_sales(cfg.payment_journal_path, cfg.ops_database_path, cfg.kiosk_id, rows, cfg.frn_store_id)
+            if count:
+                print(f"Retail-AI → Ops Chest: đã ghi {count} dòng bán hàng tươi.")
+        except (OSError, ValueError, sqlite3.Error) as exc:
+            print(f"LỖI: đồng bộ lịch sử bán hàng tươi: {exc}", file=sys.stderr)
+            reverse_error = 5
     client = _client(cfg)
     try:  # Lấy hết từ Ops Chest TRƯỚC khi ghi gì, để Ops Chest lỗi giữa chừng không để lại kết quả dở dang.
         meta = client.meta()
@@ -112,7 +123,7 @@ def sync_once(cfg: Config, receipts: bool = True) -> int:
         return EXIT_RETAIL_DB
     print(f"hàng mới về → Retail-AI Postgres: {len(pos)} PO, xoá {out['deleted']}, chèn {out['inserted']} dòng "
           f"inventory_receipts (store {cfg.store_code}, kiosk {cfg.kiosk_id})")
-    return 0
+    return reverse_error
 
 
 def cmd_sync(cfg: Config, args) -> int:

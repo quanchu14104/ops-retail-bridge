@@ -284,10 +284,12 @@ def test_payos_signatures_and_snapshot_token_roundtrip() -> None:
 async def test_payos_end_to_end_deferred_zalo_notify_dedupe_and_stateless_sync(
     snapshot: SnapshotProductRepository,
     monkeypatch: pytest.MonkeyPatch,
+    tmp_path,
 ) -> None:
     import hashlib
     import hmac
     import json as _json
+    import sqlite3
 
     from backend.services.assisted_orders import AssistedOrderStore
     from backend.services.payos_client import PayOSService
@@ -379,6 +381,7 @@ async def test_payos_end_to_end_deferred_zalo_notify_dedupe_and_stateless_sync(
     mock_settings = Settings(
         store_name="Thanh Lam Mart",
         payment_provider="payos",
+        payment_journal_path=str(tmp_path / "payments.sqlite"),
         payos_client_id="payos-client-unit",
         payos_api_key="payos-api-unit",
         payos_checksum_key=checksum_key,
@@ -492,6 +495,13 @@ async def test_payos_end_to_end_deferred_zalo_notify_dedupe_and_stateless_sync(
             )
             assert wh_resp.status_code == 200
             assert len(sent_zalo) == 1
+            with sqlite3.connect(mock_settings.payment_journal_path) as journal:
+                recorded = journal.execute(
+                    "SELECT items, paid_at FROM checkout JOIN paid USING(payment_code)"
+                ).fetchall()
+            assert len(recorded) == 1
+            assert _json.loads(recorded[0][0]) == [[p1.product_id, 2, p1.price_vnd]]
+            assert recorded[0][1] == "2026-11-26T13:30:00+00:00"
 
             # 5. PayOS dashboard verification ping (orderCode=123 / VQRIO123) succeeds with 0 Zalo
             ping_resp = await client.post(
