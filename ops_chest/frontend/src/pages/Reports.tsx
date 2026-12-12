@@ -10,6 +10,10 @@ import { Skeleton } from "../components/ui/EmptyState";
 import { abcLabel, dateVi, money, pct } from "../format";
 
 type KpiCell = { label: string; value: string; hint: string };
+type RetailSale = {
+  order_id: string; order_code: string; sku: string; name: string;
+  quantity: number; unit_price_vnd: number; paid_at: string;
+};
 
 type Cost = {
   start: string; end: string; kpi: Record<string, number>; shrink_value: number;
@@ -34,6 +38,12 @@ export default function Reports() {
   const [metric, setMetric] = useState("stock_flow");
   const [group, setGroup] = useState("week");
   const [days, setDays] = useState(90);
+  const [salesOffset, setSalesOffset] = useState(0);
+  const sales = useQuery({
+    queryKey: ["retail-sales", salesOffset],
+    queryFn: () => api<RetailSale[]>(`/reports/retail-sales?offset=${salesOffset}&limit=21`),
+    refetchInterval: 120000,
+  });
   const [msg, setMsg] = useState<string | null>(null);
   const meta = useQuery({ queryKey: ["meta"], queryFn: () => api<{ today: string }>("/meta") });
   // Ngay nghiep vu lay tu server (co the co dinh bang SIM_TODAY), khong dung dong ho trinh duyet
@@ -154,6 +164,23 @@ export default function Reports() {
         </div>
       )}
 
+      <section className="card mb-4">
+        <h2>Hàng tươi đã bán qua kiosk</h2>
+        {sales.isError ? <p role="alert">Không tải được lịch sử bán qua kiosk.</p>
+          : !sales.data ? <Skeleton rows={2} />
+          : sales.data.length === 0 ? <p>Chưa ghi nhận giao dịch.</p> : (
+            <table>
+              <thead><tr><th>Giờ thanh toán (VN)</th><th>Mã đơn</th><th>SKU</th><th>Mặt hàng</th>
+                <th className="num">Số lượng</th><th className="num">Thành tiền</th></tr></thead>
+              <tbody>{sales.data.slice(0, 20).map(s => <tr key={s.order_id + s.sku}>
+                <td>{new Date(s.paid_at).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}</td>
+                <td>{s.order_code}</td><td>{s.sku}</td><td>{s.name}</td><td className="num">{s.quantity}</td>
+                <td className="num">{money(s.unit_price_vnd * s.quantity)}</td></tr>)}</tbody>
+            </table>
+          )}
+        {salesOffset > 0 && <button onClick={() => setSalesOffset(salesOffset - 20)}>Trang trước</button>}
+        {sales.data && sales.data.length > 20 && <button onClick={() => setSalesOffset(salesOffset + 20)}>Trang sau</button>}
+      </section>
       {/* Từ trang Tổng quan cũ: những gì Ops Chest học được từ cách Store Manager quyết định */}
       <section className="kpi-group mt-3">
         <h2 className="section-title">Ops Chest học được gì</h2>

@@ -99,6 +99,13 @@ Invoke-In $Bridge 'uv' @('run', 'bridge', 'overrides')
 $db = Join-Path $OpsChest 'backend\ops_chest.db'
 if ((Test-Path $db) -and -not $ResetDemo) {
     Write-Step 'DB Ops Chest da co, giu nguyen (them -ResetDemo de seed lai)'
+    $previousDatabaseUrl = $env:DATABASE_URL
+    try {
+        $env:DATABASE_URL = 'sqlite:///ops_chest.db'
+        Invoke-In (Join-Path $OpsChest 'backend') 'uv' @('run', 'alembic', 'upgrade', 'head')
+    } finally {
+        $env:DATABASE_URL = $previousDatabaseUrl
+    }
 } else {
     Write-Step 'Seed DB Ops Chest kem ten/gia Thanh Lam Mart'
     $demo = Read-EnvFile (Join-Path $Bridge 'demo\ops-chest.env')

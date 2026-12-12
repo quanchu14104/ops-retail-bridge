@@ -53,6 +53,13 @@ def meta():
             or "localhost" in settings.llm_base_url}
 
 
+@router.get("/reports/retail-sales")
+def retail_sales(sku: str | None = None, offset: int = Query(0, ge=0),
+                 limit: int = Query(50, ge=1, le=200), db: Session = Depends(get_db),
+                 user: User = Depends(current_user)):
+    return reports.retail_sales(db, sku, offset, limit)
+
+
 @router.get("/dashboard")
 def dashboard(db: Session = Depends(get_db), user: User = Depends(current_user)):
     summ = inventory.inventory_summary(db)

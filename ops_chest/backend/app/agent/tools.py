@@ -175,6 +175,12 @@ def _stock_flow(ctx: ToolContext, start=None, end=None, group_by="day", category
                        "note": "use group_by=week for long ranges" if len(rows) > 31 else None})
 
 
+@tool("get_kiosk_sales", "read", "Latest paid fresh-product sales from the Retail-AI kiosk, by actual payment time.",
+      {"sku": SKU})
+def _kiosk_sales(ctx: ToolContext, sku: str | None = None) -> ToolOutput:
+    return ToolOutput(reports.retail_sales(ctx.db, sku, offset=0, limit=20))
+
+
 @tool("get_sales_summary", "read", "Revenue, gross profit, units sold, demand lost to stockouts over time.",
       {"start": DATE, "end": DATE, "group_by": GROUP, "category": CATEGORY, "sku": SKU})
 def _sales(ctx: ToolContext, start=None, end=None, group_by="week", category=None, sku=None) -> ToolOutput:

@@ -196,6 +196,7 @@ class Settings(BaseSettings):
 
     # PayOS VietQR payment gateway (https://api-merchant.payos.vn/v2/payment-requests).
     payment_provider: str = ""
+    payment_journal_path: str = ""
     payos_client_id: SecretStr = SecretStr("")
     payos_api_key: SecretStr = SecretStr("")
     payos_checksum_key: SecretStr = SecretStr("")

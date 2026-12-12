@@ -11,9 +11,18 @@ from app.clock import today
 from app.engines.abc_xyz import POLICY_BY_CLASS, delist_candidates
 from app.engines.kpi import KpiTotals, summarize
 from app.models import DailySales, Lot, Product, StockMovement
-from app.models.inventory import WASTE_REASONS
+from app.models.inventory import WASTE_REASONS, RetailSale
 from app.services import snapshots
 from app.services.history import abc_xyz_classes, daily_totals, sku_stats
+
+
+def retail_sales(db: Session, sku: str | None, offset: int, limit: int) -> list[dict]:
+    stmt = select(RetailSale.order_code, RetailSale.order_id, Product.sku, Product.name,
+                  RetailSale.quantity, RetailSale.unit_price_vnd, RetailSale.paid_at).join_from(RetailSale, Product)
+    if sku:
+        stmt = stmt.where(Product.sku == sku.upper())
+    stmt = stmt.order_by(RetailSale.paid_at.desc(), RetailSale.order_id, Product.sku)
+    return [dict(row) for row in db.execute(stmt.offset(offset).limit(limit)).mappings()]
 
 
 def default_range(start: date | None, end: date | None, days: int = 30) -> tuple[date, date]:
